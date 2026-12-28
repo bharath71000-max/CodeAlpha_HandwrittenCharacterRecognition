@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Handwritten Character Recognition — CNN</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #0b1220;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem 1rem 3rem;
+      line-height: 1.5;
+    }
+    .container { max-width: 920px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 { font-size: 1.55rem; font-weight: 700; letter-spacing: -0.02em; }
+    header p { color: var(--muted); font-size: 0.9rem; margin-top: 0.2rem; }
+    .pills { display: flex; gap: 0.65rem; flex-wrap: wrap; }
+    .pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 0.38rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .pill strong { color: var(--accent); margin-left: 0.25rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.5rem;
+    }
+    .card h2 { font-size: 1.05rem; margin-bottom: 1rem; font-weight: 600; }
+    .canvas-wrap {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 1rem;
+    }
+    canvas {
+      background: #000000;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      cursor: crosshair;
+      touch-action: none;
+      width: 280px;
+      height: 280px;
+    }
+    .hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-bottom: 1rem;
+    }
+    .actions { display: flex; gap: 0.7rem; }
+    button {
+      flex: 1;
+      padding: 0.7rem 1rem;
+      border-radius: 8px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.94rem;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #082f49; }
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      flex: 0.55;
+    }
+    .upload-box {
+      margin-top: 1rem;
+      padding-top: 0.9rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .upload-box input {
+      margin-top: 0.4rem;
+      width: 100%;
+      color: var(--text);
+      font-size: 0.82rem;
+    }
+    .pred-display {
+      text-align: center;
+      padding: 1.25rem 0 1rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 1.1rem;
+    }
+    .pred-digit {
+      font-size: 4.5rem;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--ok);
+    }
+    .pred-sub { color: var(--muted); font-size: 0.9rem; margin-top: 0.4rem; }
+    .bars h3 {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.65rem;
+    }
+    .bar-row {
+      margin-bottom: 0.65rem;
+    }
+    .bar-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.88rem;
+      margin-bottom: 0.25rem;
+    }
+    .bar-track {
+      height: 8px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+    }
+    .placeholder {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding: 3rem 0.5rem;
+    }
+    .error-box {
+      margin-top: 0.85rem;
+      padding: 0.65rem 0.85rem;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      font-size: 0.84rem;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Handwritten Character Recognition</h1>
+        <p>Convolutional Neural Network (CNN) predicting handwritten digits (0–9)</p>
+      </div>
+      <div class="pills">
+        <span class="pill">Model:<strong>{{ metadata.get('model', 'NumPy CNN') }}</strong></span>
+        <span class="pill">Val Acc:<strong>{{ '%.1f%%'|format(metadata.get('val_accuracy', 0) * 100) if metadata.get('val_accuracy') is not none else '—' }}</strong></span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Draw a Digit (0–9)</h2>
+        <div class="canvas-wrap">
+          <canvas id="pad" width="280" height="280"></canvas>
+        </div>
+        <div class="hint">Draw big and centered inside the black box</div>
+        <div class="actions">
+          <button type="button" class="btn-primary" id="predictBtn">Predict Digit</button>
+          <button type="button" class="btn-secondary" id="clearBtn">Clear</button>
+        </div>
+        <div class="upload-box">
+          Or upload a digit image (PNG/JPG):
+          <input type="file" id="fileInput" accept="image/*" />
+        </div>
+        <div class="error-box" id="errorBox"></div>
+      </div>
+
+      <div class="card">
+        <h2>Prediction Result</h2>
+        <div id="resultIdle" class="placeholder">
+          Draw a digit on the canvas (or upload an image) and click <strong>Predict Digit</strong>.
+        </div>
+        <div id="resultPanel" style="display: none;">
+          <div class="pred-display">
+            <div class="pred-digit" id="predDigit">—</div>
+            <div class="pred-sub" id="predConf">Confidence: —</div>
+          </div>
+          <div class="bars">
+            <h3>Top 3 Probabilities</h3>
+            <div id="barsList"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("pad");
+    const ctx = canvas.getContext("2d");
+    const errorBox = document.getElementById("errorBox");
+    const resultIdle = document.getElementById("resultIdle");
+    const resultPanel = document.getElementById("resultPanel");
+
+    function resetCanvas() {
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    resetCanvas();
+
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 22;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    let drawing = false;
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: (clientX - rect.left) * (canvas.width / rect.width),
+        y: (clientY - rect.top) * (canvas.height / rect.height),
+      };
+    }
+
+    canvas.addEventListener("mousedown", (e) => {
+      drawing = true;
+      const p = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+    });
+    canvas.addEventListener("mousemove", (e) => {
+      if (!drawing) return;
+      const p = getPos(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    });
+    window.addEventListener("mouseup", () => { drawing = false; });
+
+    canvas.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      drawing = true;
+      const p = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+    });
+    canvas.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      if (!drawing) return;
+      const p = getPos(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    });
+    window.addEventListener("touchend", () => { drawing = false; });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      resetCanvas();
+      errorBox.style.display = "none";
+      document.getElementById("fileInput").value = "";
+    });
+
+    function showResult(data) {
+      resultIdle.style.display = "none";
+      resultPanel.style.display = "block";
+      document.getElementById("predDigit").textContent = data.prediction;
+      document.getElementById("predConf").textContent =
+        "Confidence: " + (data.confidence * 100).toFixed(2) + "%";
+
+      const list = document.getElementById("barsList");
+      list.innerHTML = "";
+      (data.top_3 || []).forEach((item, idx) => {
+        const pct = (item.probability * 100).toFixed(2);
+        const row = document.createElement("div");
+        row.className = "bar-row";
+        row.innerHTML = `
+          <div class="bar-top">
+            <span>Digit <strong>${item.label}</strong></span>
+            <strong>${pct}%</strong>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width: ${pct}%; background: ${idx === 0 ? "var(--ok)" : "var(--accent)"}"></div>
+          </div>`;
+        list.appendChild(row);
+      });
+    }
+
+    document.getElementById("predictBtn").addEventListener("click", async () => {
+      errorBox.style.display = "none";
+      try {
+        const fileInput = document.getElementById("fileInput");
+        let res;
+        if (fileInput.files && fileInput.files[0]) {
+          const fd = new FormData();
+          fd.append("file", fileInput.files[0]);
+          res = await fetch("/predict", { method: "POST", body: fd });
+        } else {
+          res = await fetch("/predict", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ image: canvas.toDataURL("image/png") }),
+          });
+        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Prediction failed");
+        showResult(data);
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.style.display = "block";
+      }
+    });
+  </script>
+</body>
+</html>

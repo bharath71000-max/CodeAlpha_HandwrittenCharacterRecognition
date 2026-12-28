@@ -1,0 +1,20 @@
+{
+  "model": "NumPy_CNN_28x28",
+  "architecture": "Conv2D(8, 3x3) -> ReLU -> MaxPool(2x2) -> Dense(48) -> ReLU -> Softmax(10)",
+  "classes": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9"
+  ],
+  "val_accuracy": 0.9792,
+  "val_loss": 0.0885,
+  "samples_trained": 1920,
+  "samples_validated": 480
+}
